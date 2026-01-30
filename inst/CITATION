@@ -1,0 +1,25 @@
+citHeader("To cite MetaDEG in publications use:")
+
+bibentry(
+  bibtype  = "Manual",
+  title    = "MetaDEG: Meta-Analysis of RNA-Seq Differential Expression Studies",
+  author   = person("Bruno Rodrigo", "Assuncao"),
+  year     = "2024",
+  note     = "R package version 1.0.0",
+  url      = "https://github.com/brunorsci/MetaDEG",
+  textVersion = paste(
+    "Assuncao, B.R. (2024).",
+    "MetaDEG: Meta-Analysis of RNA-Seq Differential Expression Studies.",
+    "R package version 1.0.0.",
+    "https://github.com/brunorsci/MetaDEG"
+  )
+)
+
+citFooter(
+  "MetaDEG uses the limma-voom pipeline for individual study analysis and",
+  "the meta package for meta-analysis. Please also cite:\n\n",
+  "Law CW, Chen Y, Shi W, Smyth GK (2014). voom: precision weights unlock",
+  "linear model analysis tools for RNA-seq read counts. Genome Biology, 15:R29.\n\n",
+  "Balduzzi S, Rucker G, Schwarzer G (2019). How to perform a meta-analysis",
+  "with R: a practical tutorial. Evidence-Based Mental Health, 22:153-160."
+)

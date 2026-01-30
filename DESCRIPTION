@@ -1,0 +1,59 @@
+Package: MetaDEG
+Type: Package
+Title: Meta-Analysis of RNA-Seq Differential Expression Studies
+Version: 1.0.0
+Authors@R: c(
+    person("Bruno Rodrigo", "Assuncao",
+           email = "brunorodrigoassuncao@gmail.com",
+           role = c("aut", "cre"),
+           comment = c(ORCID = "0000-0000-0000-0000")))
+Description: Performs meta-analysis of differential expression results from
+    multiple RNA-seq studies. The package implements a two-stage workflow:
+    (1) individual study analysis using the limma-voom pipeline with TMM
+    normalization, and (2) gene-level meta-analysis using inverse-variance
+    weighted random or fixed effects models. Key features include proper
+    handling of moderated statistics from limma, multiple methods for
+    between-study heterogeneity estimation (REML, DerSimonian-Laird, etc.),
+    Hartung-Knapp adjustment for small number of studies, and comprehensive
+    heterogeneity diagnostics (I-squared, Cochran's Q, prediction intervals).
+    The package provides publication-ready forest plots and volcano plots for
+    result visualization.
+License: GPL-3
+Encoding: UTF-8
+LazyData: true
+LazyDataCompression: xz
+RoxygenNote: 7.3.1
+Roxygen: list(markdown = TRUE)
+biocViews:
+    Software,
+    Transcriptomics,
+    RNASeq,
+    DifferentialExpression,
+    GeneExpression,
+    Normalization,
+    StatisticalMethod,
+    MultipleComparison
+Depends:
+    R (>= 4.3.0)
+Imports:
+    edgeR (>= 4.0.0),
+    limma (>= 3.58.0),
+    meta (>= 7.0.0),
+    stats,
+    methods,
+    graphics,
+    grDevices,
+    utils
+Suggests:
+    BiocStyle,
+    knitr,
+    rmarkdown,
+    testthat (>= 3.0.0),
+    ggplot2,
+    SummarizedExperiment,
+    DESeq2,
+    biomaRt
+VignetteBuilder: knitr
+URL: https://github.com/brunorsci/MetaDEG
+BugReports: https://github.com/brunorsci/MetaDEG/issues
+Config/testthat/edition: 3

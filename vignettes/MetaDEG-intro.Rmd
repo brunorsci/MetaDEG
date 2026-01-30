@@ -1,0 +1,429 @@
+---
+title: "MetaDEG: Meta-Analysis of RNA-Seq Differential Expression Studies"
+author:
+  - name: Bruno Rodrigo Assuncao
+    affiliation:
+    email: brunorodrigoassuncao@gmail.com
+date: "`r Sys.Date()`"
+output:
+  BiocStyle::html_document:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+    number_sections: true
+vignette: >
+  %\VignetteIndexEntry{MetaDEG: Meta-Analysis of RNA-Seq Differential Expression Studies}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+    echo = TRUE,
+    message = FALSE,
+    warning = FALSE,
+    fig.width = 7,
+    fig.height = 5
+)
+```
+
+# Introduction
+
+## Background
+
+Meta-analysis of gene expression studies is a powerful approach to identify
+genes that are consistently differentially expressed across multiple independent
+studies. By combining results from different datasets, meta-analysis can:
+- Increase statistical power to detect true effects
+- Improve generalizability of findings
+- Identify robust biomarkers that replicate across studies
+- Reduce false positives from individual study artifacts
+
+## Package Overview
+
+**MetaDEG** provides a complete workflow for performing meta-analysis of RNA-seq
+differential expression studies. The package implements:
+1. Individual study analysis using the well-established **limma-voom** pipeline
+2. Gene-level meta-analysis using inverse-variance weighted models
+3. Comprehensive visualizations (forest plots, volcano plots)
+4. Quality control and heterogeneity diagnostics
+
+## Statistical Methodology
+
+### Individual Study Analysis
+
+For each study, MetaDEG performs differential expression analysis using:
+- **TMM normalization** (Trimmed Mean of M-values) to account for library size
+  and RNA composition differences
+- **Voom transformation** to convert counts to log-CPM with precision weights
+- **Linear modeling with empirical Bayes moderation** for improved variance
+  estimation
+
+### Meta-Analysis
+
+The meta-analysis combines effect sizes (log fold changes) across studies using:
+- **Random effects model** (default) to account for between-study heterogeneity
+- **REML estimation** of between-study variance ($\tau^2$)
+- **Hartung-Knapp adjustment** for more conservative inference with few studies
+- **Multiple heterogeneity measures**: $I^2$, $\tau^2$, Cochran's Q
+
+# Installation
+
+## From Bioconductor (recommended)
+
+```{r install-bioc, eval=FALSE}
+if (!require("BiocManager", quietly = TRUE))
+    install.packages("BiocManager")
+
+BiocManager::install("MetaDEG")
+```
+
+## From GitHub (development version)
+
+```{r install-github, eval=FALSE}
+if (!require("devtools", quietly = TRUE))
+    install.packages("devtools")
+
+devtools::install_github("brunorsci/MetaDEG")
+```
+
+## Load the package
+
+```{r load-package, eval=FALSE}
+library(MetaDEG)
+```
+
+# Quick Start
+
+Here's a minimal example of the MetaDEG workflow:
+
+```{r quickstart, eval=FALSE}
+library(MetaDEG)
+
+# Load example data (3 studies)
+data(example_studies)
+
+# Step 1: Run differential expression for each study
+de_results <- lapply(example_studies, function(study) {
+    diff_expression(
+        counts = study$counts,
+        metadata = study$metadata,
+        sample_col = "sample",
+        condition_col = "condition",
+        condition1 = "Control",
+        condition2 = "Case"
+    )
+})
+
+# Step 2: Perform meta-analysis
+meta_results <- metaDEG(
+    de_results_list = de_results,
+    study_labels = c("Study1", "Study2", "Study3"),
+    method = "random"
+)
+
+# Step 3: View results
+print(meta_results)
+head(meta_results$results)
+```
+
+# Detailed Workflow
+
+## Preparing Your Data
+
+### Count Data Format
+
+Count data should be provided as a data frame or matrix with:
+- **Rows**: Samples
+- **Columns**: Genes (with a sample identifier column)
+
+```{r count-format, eval=FALSE}
+# Example count data structure
+#   sample  Gene1  Gene2  Gene3  ...
+# 1   S1     152    487    203
+# 2   S2     198    512    187
+# ...
+```
+
+### Metadata Format
+
+Metadata should be a data frame with:
+- A column matching sample identifiers in count data
+- A column specifying experimental conditions
+
+```{r metadata-format, eval=FALSE}
+# Example metadata structure
+#   sample  condition  batch
+# 1   S1     Case       B1
+# 2   S2     Control    B1
+# ...
+```
+
+## Step 1: Differential Expression Analysis
+
+The `diff_expression()` function performs limma-voom analysis for each study.
+
+```{r diff-expression-details, eval=FALSE}
+# Full parameter specification
+de_result <- diff_expression(
+    counts = counts_df,
+    metadata = metadata_df,
+    sample_col = "sample",        # Column with sample IDs
+    condition_col = "condition",  # Column with conditions
+    condition1 = "Control",       # Reference condition
+    condition2 = "Case",          # Treatment condition
+    filter_genes = TRUE,          # Filter lowly expressed genes
+    min_count = 10,               # Minimum count threshold
+    min_total_count = 15,         # Minimum total count
+    min_prop = 0.7                # Minimum proportion of samples
+)
+```
+
+### Understanding the Output
+
+```{r de-output, eval=FALSE}
+# The output is a list containing:
+names(de_result)
+# [1] "results"              - DE results data frame
+# [2] "comparison"           - Comparison string (e.g., "Case-Control")
+# [3] "n_genes_tested"       - Number of genes analyzed
+# [4] "n_genes_filtered"     - Number of genes filtered out
+# [5] "n_samples"            - Samples per condition
+# [6] "normalization_factors"- TMM normalization factors
+# [7] "voom_object"          - Voom EList for downstream analysis
+# [8] "fit"                  - Fitted limma model
+
+# Results data frame columns:
+head(de_result$results)
+# logFC   - Log2 fold change (Case vs Control)
+# AveExpr - Average expression
+# t       - Moderated t-statistic
+# P.Value - Raw p-value
+# adj.P.Val - FDR-adjusted p-value
+# B       - Log-odds of differential expression
+# SE      - Standard error of logFC
+```
+
+## Step 2: Meta-Analysis
+
+The `metaDEG()` function combines results across studies.
+
+```{r meta-analysis-details, eval=FALSE}
+# Combine DE results into a list
+de_results_list <- list(de_result1, de_result2, de_result3)
+
+# Perform meta-analysis
+meta_results <- metaDEG(
+    de_results_list = de_results_list,
+    study_labels = c("GSE12345", "GSE67890", "TCGA"),  # Optional study names
+    method = "random",        # "random", "fixed", or "both"
+    method_tau = "REML",      # Method for tau² estimation
+    hakn = TRUE,              # Hartung-Knapp adjustment
+    prediction = TRUE,        # Calculate prediction intervals
+    min_studies = 2,          # Minimum studies per gene
+    adjust_method = "BH",     # P-value adjustment method
+    verbose = TRUE            # Print progress
+)
+```
+
+### Meta-Analysis Output
+
+```{r meta-output, eval=FALSE}
+# Print summary
+print(meta_results)
+
+# Access results data frame
+head(meta_results$results)
+# gene        - Gene identifier
+# n_studies   - Number of studies with data
+# effect_size - Combined log fold change
+# se          - Standard error
+# ci_lower    - Lower 95% CI
+# ci_upper    - Upper 95% CI
+# z_value     - Test statistic
+# p_value     - P-value
+# p_adj       - FDR-adjusted p-value
+# I2          - Heterogeneity (%)
+# tau2        - Between-study variance
+# Q           - Cochran's Q statistic
+# Q_pvalue    - P-value for Q test
+```
+
+## Step 3: Filtering and Exploring Results
+
+### Filter Significant Genes
+
+```{r filter-results, eval=FALSE}
+# Get significantly differentially expressed genes
+sig_genes <- filter_meta_results(
+    meta_results,
+    pval_threshold = 0.05,    # FDR threshold
+    fc_threshold = 1,         # |log2FC| > 1
+    direction = "any"         # "any", "up", or "down"
+)
+
+# Get genes with low heterogeneity
+consistent_genes <- filter_meta_results(
+    meta_results,
+    pval_threshold = 0.05,
+    max_I2 = 50               # I² < 50%
+)
+```
+### Get Top Genes
+
+```{r top-genes, eval=FALSE}
+# Top 20 most significant genes
+top_significant <- get_top_genes(meta_results, n = 20, by = "pvalue")
+
+# Top genes by effect size
+top_effect <- get_top_genes(meta_results, n = 20, by = "effect_size")
+```
+
+## Step 4: Visualization
+
+### Volcano Plot
+
+```{r volcano, eval=FALSE}
+# Basic volcano plot
+plot_volcano(meta_results)
+
+# Customized volcano plot
+plot_volcano(
+    meta_results,
+    fc_threshold = 0.5,           # Log2FC threshold lines
+    pval_threshold = 0.05,        # P-value threshold
+    highlight_genes = c("TP53", "BRCA1"),  # Highlight specific genes
+    top_n = 15,                   # Label top N genes
+    col_up = "darkred",           # Color for upregulated
+    col_down = "darkblue"         # Color for downregulated
+)
+```
+
+### Forest Plot
+
+```{r forest, eval=FALSE}
+# Forest plot for a specific gene
+plot_forest(
+    de_results_list,
+    gene = "Gene001",
+    study_labels = c("Study1", "Study2", "Study3"),
+    method = "random"
+)
+```
+
+### MA Plot
+
+```{r ma-plot, eval=FALSE}
+# MA plot
+plot_ma(meta_results)
+```
+
+## Step 5: Heterogeneity Assessment
+
+Understanding heterogeneity is crucial for interpreting meta-analysis results.
+
+```{r heterogeneity, eval=FALSE}
+# Get heterogeneity summary
+het_summary <- heterogeneity_summary(meta_results)
+print(het_summary)
+
+# Interpretation of I²:
+# - I² < 25%: Low heterogeneity
+# - 25% ≤ I² < 75%: Moderate heterogeneity
+# - I² ≥ 75%: High heterogeneity
+```
+
+## Step 6: Export Results
+
+```{r export, eval=FALSE}
+# Export to CSV
+export_results(meta_results, "meta_analysis_results.csv")
+
+# Export to TSV
+export_results(meta_results, "meta_analysis_results.tsv")
+
+# Export full object to RDS (preserves all metadata)
+export_results(meta_results, "meta_analysis_results.rds")
+```
+
+# Statistical Details
+
+## Effect Size Calculation
+
+For each gene, the effect size is the log2 fold change (logFC) from limma:
+$$\text{Effect Size} = \log_2\left(\frac{\text{Expression in Cases}}{\text{Expression in Controls}}\right)$$
+
+The standard error is derived from the moderated t-statistic:
+$$SE = \frac{logFC}{t}$$
+
+## Random Effects Model
+
+The random effects meta-analysis assumes:
+$$\theta_i = \mu + u_i + \epsilon_i$$
+
+Where:
+- $\theta_i$ is the observed effect in study $i$
+- $\mu$ is the true overall effect
+- $u_i \sim N(0, \tau^2)$ is the between-study variance
+- $\epsilon_i \sim N(0, \sigma_i^2)$ is the within-study variance
+
+## Heterogeneity Measures
+
+- **$I^2$**: Percentage of variability due to heterogeneity rather than chance
+- **$\tau^2$**: Estimated between-study variance
+- **Cochran's Q**: Test statistic for heterogeneity (significant Q suggests heterogeneity)
+
+## Hartung-Knapp Adjustment
+
+When `hakn = TRUE`, the confidence intervals and p-values use a t-distribution
+rather than normal, providing more conservative inference appropriate for
+meta-analyses with few studies.
+
+# Best Practices
+
+## Study Selection
+- Include studies with similar experimental designs
+- Document inclusion/exclusion criteria
+- Consider batch effects and platform differences
+
+## Quality Control
+- Check normalization factors for outliers
+- Examine voom mean-variance plots
+- Assess sample clustering before analysis
+
+## Interpreting Results
+- Consider both statistical significance and biological relevance
+- Pay attention to heterogeneity metrics
+- Genes with low I² are more reliable
+- Validate top findings in independent data
+
+## Reporting
+- Report number of studies and samples
+- Include heterogeneity statistics
+- Show forest plots for key genes
+- Document all analysis parameters
+
+# Session Info
+
+```{r session-info}
+sessionInfo()
+```
+
+# References
+
+1. Law CW, Chen Y, Shi W, Smyth GK (2014). voom: precision weights unlock
+   linear model analysis tools for RNA-seq read counts. *Genome Biology*, 15:R29.
+
+2. Ritchie ME, et al. (2015). limma powers differential expression analyses
+   for RNA-sequencing and microarray studies. *Nucleic Acids Research*, 43(7):e47.
+
+3. Borenstein M, Hedges LV, Higgins JPT, Rothstein HR (2009). *Introduction
+   to Meta-Analysis*. John Wiley & Sons.
+
+4. Hartung J, Knapp G (2001). On tests of the overall treatment effect in
+   meta-analysis with normally distributed responses. *Statistics in Medicine*,
+   20(12):1771-1782.
+
+5. Viechtbauer W (2005). Bias and efficiency of meta-analytic variance
+   estimators in the random-effects model. *Journal of Educational and
+   Behavioral Statistics*, 30(3):261-293.

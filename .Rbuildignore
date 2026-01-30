@@ -1,2 +1,16 @@
 ^metadeg\.Rproj$
 ^\.Rproj\.user$
+^\.github$
+^README\.Rmd$
+^LICENSE\.md$
+^\.gitignore$
+^codecov\.yml$
+^_pkgdown\.yml$
+^docs$
+^pkgdown$
+^\.lintr$
+^cran-comments\.md$
+^CRAN-RELEASE$
+^\.Rhistory$
+^metadeg_.*\.tar\.gz$
+^inst/doc$
